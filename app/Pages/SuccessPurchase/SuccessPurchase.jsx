@@ -2,15 +2,31 @@ import { useLocation } from 'react-router';
 import { AdvancedImage } from '@cloudinary/react';
 import { Cloudinary } from '@cloudinary/url-gen';
 import { createCloudinaryImage } from '../../utils/cloudinaryImage';
-import { useMediaQuery } from '@mui/material';
+import {
+    Backdrop,
+    Button,
+    CircularProgress,
+    Dialog,
+    DialogActions,
+    DialogContent,
+    DialogTitle,
+    TextField,
+    useMediaQuery
+} from '@mui/material';
 import { FaClock, FaCartShopping } from 'react-icons/fa6';
 import { useEffect, useState } from 'react';
-import { sha256 } from '../Login/Login';
+import { sha256, loadLoggedInUser } from '../Login/Login';
+import supabase from '../../supabaseClient';
 
 export default function SuccessPurchase() {
     const location = useLocation();
-    const [rndCode, setRndCode] = useState('');
     const [secondsLeft, setSecondsLeft] = useState(10 * 60);
+    const [sale, setSale] = useState(location.state?.sale ?? null);
+    const [passwordDialogOpen, setPasswordDialogOpen] = useState(false);
+    const [password, setPassword] = useState('');
+    const [paymentLoading, setPaymentLoading] = useState(false);
+    const [paymentError, setPaymentError] = useState('');
+    const [paymentSuccess, setPaymentSuccess] = useState('');
 
     useEffect(() => {
         if (secondsLeft <= 0) return;
@@ -50,30 +66,78 @@ export default function SuccessPurchase() {
         return formatPrice(totalPrice);
     }
 
-    const qrCodeTxt = JSON.stringify(cartProducts);
-    const alphabet = 'abcdefghijklmnopqrstuvwxyz';
+    const verificationCode = sale?.verification_code ?? '—';
 
-    const setCode = ()=> {
-        let x = [];
-        for (let i=0;i < 6;i++) {
-            let rndNum = Math.round(Math.random());
-
-            if (rndNum === 0) {
-                x.push(Math.floor(Math.random() * 9));
-            } else {
-                let rndNumAlphabet = Math.floor(Math.random() * alphabet.length);
-                let rndCaseNum = Math.round(Math.random());
-
-                let rndLetter = alphabet[rndNumAlphabet];
-                rndLetter = rndCaseNum === 0 ? rndLetter.toLowerCase() : rndLetter.toUpperCase();
-
-                x.push(rndLetter);
-            }
-            setRndCode(x.join(''));
+    const updatePayment = async (paymentMethod, verifyPassword = false) => {
+        if (paymentLoading) return;
+        if (!sale?.id) {
+            setPaymentError('Não foi possível localizar o pedido para atualizar o pagamento.');
+            return;
         }
-    }
 
-    useEffect(setCode, [])
+        setPaymentLoading(true);
+        setPaymentError('');
+        setPaymentSuccess('');
+
+        try {
+            if (paymentMethod === 'paid') {
+                const currentUser = loadLoggedInUser();
+                if (!currentUser?.id) {
+                    setPaymentError('Usuário não autenticado.');
+                    return;
+                }
+
+                if (!verifyPassword) {
+                    setPasswordDialogOpen(true);
+                    return;
+                }
+
+                const hashedPassword = await sha256(password.trim());
+                const { data: users, error: userError } = await supabase
+                    .from('users')
+                    .select('id')
+                    .eq('id', currentUser.id)
+                    .eq('password', hashedPassword)
+                    .limit(1);
+
+                if (userError) throw userError;
+                if (!users?.length) {
+                    setPaymentError('Senha incorreta.');
+                    return;
+                }
+            }
+
+            const progress = {
+                ...(sale.progress ?? {}),
+                payment: paymentMethod
+            };
+            const { data: updatedSales, error } = await supabase
+                .from('sales')
+                .update({ progress })
+                .eq('id', sale.id)
+                .select('*')
+                .limit(1);
+
+            if (error) throw error;
+            if (!updatedSales?.[0]) {
+                throw new Error('O pedido não foi atualizado.');
+            }
+
+            setSale(updatedSales[0]);
+            setPasswordDialogOpen(false);
+            setPassword('');
+            setPaymentSuccess(
+                paymentMethod === 'paid'
+                    ? 'Pagamento online registrado com sucesso!'
+                    : 'Pagamento no local registrado com sucesso!'
+            );
+        } catch (error) {
+            console.error('Erro ao atualizar pagamento:', error);
+            setPaymentError('Não foi possível registrar o pagamento. Tente novamente.');
+        } finally {
+            setPaymentLoading(false);
+        }
+    };
 
     return(
         secondsLeft <= 0 ? 
@@ -93,7 +157,7 @@ export default function SuccessPurchase() {
             <hr />
             <div className="d-flex justify-content-center align-items-center">
                 <img
-                src={`https://api.qrserver.com/v1/create-qr-code/?data=${sha256(qrCodeTxt)}&size=300x300&charset-source=UTF-8`}
+                src={`https://api.qrserver.com/v1/create-qr-code/?data=${encodeURIComponent(String(verificationCode))}&size=300x300&charset-source=UTF-8`}
                 alt="QR Code" />
             </div>
             <hr />
@@ -101,7 +165,7 @@ export default function SuccessPurchase() {
                 Código da compra:
                 <br />
                 <b>
-                    {rndCode}
+                    {verificationCode}
                 </b>
             </h2>
             <hr />
@@ -109,6 +173,30 @@ export default function SuccessPurchase() {
                 <FaClock className="me-2" />
                 {displayMins}:{displaySecs}
             </h1>
+            {paymentError && (
+                <p className="text-danger text-center fw-bold" role="alert">{paymentError}</p>
+            )}
+            {paymentSuccess && (
+                <p className="text-success text-center fw-bold" role="status">{paymentSuccess}</p>
+            )}
+            <div className="d-flex justify-content-center gap-2 mt-2">
+                <Button
+                    variant="contained"
+                    color="success"
+                    disabled={paymentLoading || sale?.progress?.payment === 'paid'}
+                    onClick={() => updatePayment('paid')}
+                >
+                    Pagar
+                </Button>
+                <Button
+                    variant="contained"
+                    color="warning"
+                    disabled={paymentLoading || sale?.progress?.payment === 'local'}
+                    onClick={() => updatePayment('local')}
+                >
+                    Pagar no local
+                </Button>
+            </div>
             </div>
 
             <h1 className="w-100 m-2 border-darken p-2 rounded-2">
@@ -155,6 +243,54 @@ export default function SuccessPurchase() {
             <h2 className="text-success text-center fw-bold my-3">
             Total: R$ {getTotalPrice()}
             </h2>
+            <Dialog
+                open={passwordDialogOpen}
+                onClose={paymentLoading ? undefined : () => setPasswordDialogOpen(false)}
+                fullWidth
+                maxWidth="xs"
+            >
+                <DialogTitle>Confirmar pagamento</DialogTitle>
+                <DialogContent>
+                    <TextField
+                        autoFocus
+                        margin="dense"
+                        label="Senha do usuário"
+                        type="password"
+                        fullWidth
+                        value={password}
+                        onChange={(event) => setPassword(event.target.value)}
+                        onKeyDown={(event) => {
+                            if (event.key === 'Enter' && password.trim()) {
+                                updatePayment('paid', true);
+                            }
+                        }}
+                        error={Boolean(paymentError)}
+                        helperText={paymentError}
+                    />
+                </DialogContent>
+                <DialogActions>
+                    <Button
+                        onClick={() => setPasswordDialogOpen(false)}
+                        disabled={paymentLoading}
+                    >
+                        Cancelar
+                    </Button>
+                    <Button
+                        variant="contained"
+                        onClick={() => updatePayment('paid', true)}
+                        disabled={paymentLoading || !password.trim()}
+                    >
+                        Confirmar
+                    </Button>
+                </DialogActions>
+            </Dialog>
+            <Backdrop
+                open={paymentLoading}
+                sx={{ color: '#fff', zIndex: (theme) => theme.zIndex.modal + 1 }}
+            >
+                <CircularProgress color="inherit" aria-label="Atualizando pagamento" />
+                <span className="ms-3">Atualizando pagamento...</span>
+            </Backdrop>
         </div>
         : 
         <div className="d-flex align-items-center flex-column m-4">

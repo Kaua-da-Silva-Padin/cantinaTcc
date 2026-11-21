@@ -125,11 +125,13 @@ export default function AdmPage() {
             </div>
           </div>
 
-          <div className="admQuickButton admOrdersButton m-2" style={{ backgroundColor: "#fff2b3", border: "0.17em solid #ffc400" }}>
-            <Link to="/orders">
-              <span style={{ color: "#ffc400" }}>FILA<br />VIRTUAL</span>
-            </Link>
-          </div>
+          <Link
+            to="/orders"
+            className="admQuickButton admOrdersButton admOrdersLink m-2"
+            style={{ backgroundColor: "#fff2b3", border: "0.17em solid #ffc400" }}
+          >
+            <span style={{ color: "#ffc400" }}>FILA<br />VIRTUAL</span>
+          </Link>
 
           {blocks.map((item, i) => {
             return (

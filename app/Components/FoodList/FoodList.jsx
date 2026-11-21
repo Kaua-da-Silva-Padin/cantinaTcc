@@ -1,7 +1,8 @@
-import { ImageList, ImageListItem, ListSubheader, useMediaQuery, IconButton } from '@mui/material';
+import { ImageList, ImageListItem, ListSubheader, useMediaQuery, IconButton, CircularProgress } from '@mui/material';
 import { FaCartShopping, FaTrash, FaMinus, FaPlus } from 'react-icons/fa6';
 import { AdvancedImage } from '@cloudinary/react';
 import { Cloudinary } from '@cloudinary/url-gen';
+import { useState } from 'react';
 import supabase from '../../supabaseClient';
 import { useNavigate } from 'react-router';
 import { createCloudinaryImage } from '../../utils/cloudinaryImage';
@@ -20,9 +21,47 @@ export async function registerSale(buyData) {
     payload: buyData
   });
 
-  console.log('registerSale error:', error);
+  if (error) {
+    console.error('registerSale error:', error);
+    return { success: false, error };
+  }
 
-  return !error;
+  const rpcSale = Array.isArray(data) ? data[0] : data;
+  let saleQuery = supabase.from('sales').select('*');
+
+  if (rpcSale && typeof rpcSale === 'object' && rpcSale.id) {
+    if (rpcSale.verification_code) {
+      return { success: true, sale: rpcSale };
+    }
+    saleQuery = saleQuery.eq('id', rpcSale.id);
+  } else if (rpcSale && typeof rpcSale === 'object' && rpcSale.verification_code) {
+    saleQuery = saleQuery.eq('verification_code', rpcSale.verification_code);
+  } else if (typeof data === 'number' || (typeof data === 'string' && /^\d+$/.test(data))) {
+    saleQuery = saleQuery.eq('id', data);
+  } else if (typeof data === 'string' && data) {
+    saleQuery = saleQuery.eq('verification_code', data);
+  } else {
+    saleQuery = saleQuery
+      .eq('user_name', buyData.user.name)
+      .order('bought_at', { ascending: false })
+      .order('id', { ascending: false })
+      .limit(1);
+  }
+
+  const { data: registeredSales, error: selectError } = await saleQuery;
+  if (selectError) {
+    console.error('Erro ao obter a venda registrada:', selectError);
+    return { success: false, error: selectError };
+  }
+
+  const sale = Array.isArray(registeredSales) ? registeredSales[0] : registeredSales;
+  if (!sale?.id || !sale?.verification_code) {
+    const missingSaleError = new Error('A venda registrada não retornou seu código de verificação.');
+    console.error(missingSaleError.message);
+    return { success: false, error: missingSaleError };
+  }
+
+  return { success: true, sale };
 }
 
 // export async function registerUserNameOnBuy(userName) {
@@ -35,6 +74,7 @@ export async function registerSale(buyData) {
 
 export default function FoodList({ cartProducts, setCartProducts, setCartPrice, cartPrice, user }) {
     const navigate = useNavigate();
+    const [isRegisteringSale, setIsRegisteringSale] = useState(false);
     const cld = new Cloudinary({
         cloud: {
             cloudName: 'dntfculcp'
@@ -93,38 +133,48 @@ export default function FoodList({ cartProducts, setCartProducts, setCartPrice, 
         setCartPrice(0);
     };
 
-    const buyCart = ()=> {
+    const buyCart = async ()=> {
+        if (isRegisteringSale) return;
+        setIsRegisteringSale(true);
 
-        // Para o back end usar 
-        const buyData = {
-            user: user,
-            total_price: cartProducts.reduce((acc, item) => acc + (item.price * item.quantity), 0),
-            progress: null,
-            products: cartProducts.map((product) => {
-                return {
+        try {
+            const buyData = {
+                user: user,
+                total_price: cartProducts.reduce((acc, item) => acc + (item.price * item.quantity), 0),
+                progress: {
+                    preparation: 'in progress',
+                    payment: 'waiting'
+                },
+                products: cartProducts.map((product) => ({
                     id: product.id,
                     qty: product.quantity,
                     price_unit: product.price,
                     price_total: product.price * product.quantity,
                     product_name: product.title,
-                };
-            })
+                }))
+            };
+
+            const result = await registerSale(buyData);
+            if (!result.success) {
+                window.alert('Não foi possível registrar o pedido. Tente novamente.');
+                return;
+            }
+
+            const purchasedProducts = cartProducts.map((product) => ({ ...product }));
+            clearCart();
+            navigate('/afterPurchase', {
+                state: {
+                    cartProducts: purchasedProducts,
+                    sale: result.sale
+                }
+            });
+        } catch (error) {
+            console.error('Erro ao registrar pedido:', error);
+            window.alert('Não foi possível registrar o pedido. Tente novamente.');
+        } finally {
+            setIsRegisteringSale(false);
         }
 
-        registerSale(buyData);
-
-        /*
-        cartProducts.map((product, i)=>{
-            buyProducts(product.title, product.quantity);
-        })
-
-        registerUserNameOnBuy(user.name);
-        */
-
-        clearCart();
-        navigate('/afterPurchase', { state: { cartProducts: cartProducts } })
-
-        //console.log('buyData', JSON.stringify(buyData, null, 2));
     }
 
     if (!cartProducts || cartProducts.length === 0) {
@@ -206,8 +256,11 @@ export default function FoodList({ cartProducts, setCartProducts, setCartPrice, 
                         ':active ': {scale: .9}
                         }}
                     title='Comprar'
+                        disabled={isRegisteringSale}
                     onClick={buyCart}>
-                        <FaCartShopping className='fs-4' />
+                            {isRegisteringSale
+                                ? <CircularProgress size={24} color="inherit" />
+                                : <FaCartShopping className='fs-4' />}
                     </IconButton>
 
                     <IconButton

@@ -110,7 +110,19 @@ body:has(.groupAdmGeneral) > .MuiScopedCssBaseline-root {
 
 .admQuickButton > *, .admQuickButton a { text-decoration: none; }
 .admQuickButton span { text-align: center; line-height: 1.05; }
-.admOrdersButton { grid-column: 1; }
+.admOrdersButton {
+    grid-column: 1;
+    width: calc(100% - 1rem);
+    justify-self: start;
+}
+.admOrdersLink,
+.admOrdersLink:hover,
+.admOrdersLink:focus,
+.admOrdersLink:active,
+.admOrdersLink:visited {
+    color: inherit;
+    text-decoration: none;
+}
 .disabledQuickBtn { filter: saturate(0); cursor: not-allowed; }
 
 .admContent {
