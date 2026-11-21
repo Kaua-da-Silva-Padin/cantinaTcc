@@ -27,12 +27,10 @@ export async function registerSale(buyData) {
   }
 
   const rpcSale = Array.isArray(data) ? data[0] : data;
+  const isLocalSale = buyData.user?.id === null || buyData.user?.id === undefined;
   let saleQuery = supabase.from('sales').select('*');
 
   if (rpcSale && typeof rpcSale === 'object' && rpcSale.id) {
-    if (rpcSale.verification_code) {
-      return { success: true, sale: rpcSale };
-    }
     saleQuery = saleQuery.eq('id', rpcSale.id);
   } else if (rpcSale && typeof rpcSale === 'object' && rpcSale.verification_code) {
     saleQuery = saleQuery.eq('verification_code', rpcSale.verification_code);
@@ -41,8 +39,16 @@ export async function registerSale(buyData) {
   } else if (typeof data === 'string' && data) {
     saleQuery = saleQuery.eq('verification_code', data);
   } else {
+    if (isLocalSale) {
+      const missingUserError = new Error(
+        'Não é possível localizar uma venda local sem um ID de usuário.'
+      );
+      console.error(missingUserError.message);
+      return { success: false, error: missingUserError };
+    }
+
     saleQuery = saleQuery
-      .eq('user_name', buyData.user.name)
+      .eq('user_id', buyData.user.id)
       .order('bought_at', { ascending: false })
       .order('id', { ascending: false })
       .limit(1);
@@ -55,8 +61,12 @@ export async function registerSale(buyData) {
   }
 
   const sale = Array.isArray(registeredSales) ? registeredSales[0] : registeredSales;
-  if (!sale?.id || !sale?.verification_code) {
-    const missingSaleError = new Error('A venda registrada não retornou seu código de verificação.');
+  if (!sale?.id || (!isLocalSale && !sale?.verification_code)) {
+    const missingSaleError = new Error(
+      isLocalSale
+        ? 'A venda local não retornou seu ID.'
+        : 'A venda registrada não retornou seu ID ou código de verificação.'
+    );
     console.error(missingSaleError.message);
     return { success: false, error: missingSaleError };
   }
