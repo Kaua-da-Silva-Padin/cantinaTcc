@@ -28,7 +28,7 @@ export const loadLoggedInUser = () => {
     }
 };
 
-const cacheLoggedInUser = (user) => {
+export const cacheLoggedInUser = (user) => {
     try {
         const cachedEntry = {
             id: user.id,

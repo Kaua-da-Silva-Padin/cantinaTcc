@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import Popup from '../../Components/Popup/Popup';
 import supabase from '../../supabaseClient';
-import { sha256, loadLoggedInUser } from '../Login/Login';
+import { sha256, loadLoggedInUser, cacheLoggedInUser } from '../Login/Login';
 
 export default function SignUp() {
     const navigate = useNavigate();
@@ -48,18 +48,21 @@ export default function SignUp() {
         } else {
             // Standard student/user registration
             const hashedRM = rm.trim() ? await sha256(rm.trim()) : null;
-            const result = await supabase
+            const { data: registeredUsers, error: registrationError } = await supabase
                 .from('users')
                 .insert({
                     name: trimmedUsername,
                     password: hashedPassword,
                     type: 'user',
-                    rm: hashedRM
-                });
-            error = result.error;
+                    rm: hashedRM,
+                    active: true
+                })
+                .select()
+                .limit(1);
+            error = registrationError;
 
             if (error) {
-                const isDuplicateRM = result.error.code === '23505';
+                const isDuplicateRM = error.code === '23505';
 
                 setPopup({
                     content: isDuplicateRM
@@ -75,6 +78,25 @@ export default function SignUp() {
                 });
                 return false;
             }
+
+            const registeredUser = registeredUsers?.[0];
+            if (!registeredUser) {
+                setPopup({
+                    content: 'Usuário cadastrado, mas não foi possível iniciar a sessão.',
+                    header: 'Erro ao entrar',
+                    state: true
+                });
+                return false;
+            }
+
+            cacheLoggedInUser(registeredUser);
+            setPopup({
+                header: 'Sucesso',
+                content: `Bem-vindo(a), ${registeredUser.name}! Redirecionando para o perfil...`,
+                state: true
+            });
+            setTimeout(() => navigate('/profile'), 2000);
+            return true;
         }
 
         setPopup({
