@@ -74,6 +74,7 @@ export default function SuccessPurchase() {
             setPaymentError('Não foi possível localizar o pedido para atualizar o pagamento.');
             return;
         }
+        if (sale.progress?.payment === 'paid') return;
 
         setPaymentLoading(true);
         setPaymentError('');
@@ -191,7 +192,7 @@ export default function SuccessPurchase() {
                 <Button
                     variant="contained"
                     color="warning"
-                    disabled={paymentLoading || sale?.progress?.payment === 'local'}
+                    disabled={paymentLoading || ['local', 'paid'].includes(sale?.progress?.payment)}
                     onClick={() => updatePayment('local')}
                 >
                     Pagar no local
