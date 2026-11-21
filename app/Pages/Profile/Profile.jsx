@@ -64,6 +64,7 @@ function OrderCard({ order, number }) {
         <article className="border-darken rounded-2 p-2">
             <h4 className="fs-5 mb-2">Pedido #{order.id ?? number}</h4>
             <p className="mb-1"><strong>Cliente:</strong> {order.user_name}</p>
+            <p className="mb-1"><strong>Código de verificação:</strong> {order.verification_code || '—'}</p>
             <p className="mb-1"><strong>Data:</strong> {orderDate ?? '—'}</p>
             <p className="mb-2">
                 <strong>Valor total:</strong>{' '}
@@ -142,7 +143,7 @@ export default function Profile() {
     }, []);
 
     useEffect(() => {
-        if (!user?.name) return undefined;
+        if (!user?.id) return undefined;
         let current = true;
 
         async function fetchOrders() {
@@ -152,7 +153,9 @@ export default function Profile() {
             const { data, count, error } = await supabase
                 .from('sales')
                 .select('*', { count: 'exact' })
-                .eq('user_name', user.name)
+                .eq('user_id', user.id)
+                .order('bought_at', { ascending: false })
+                .order('id', { ascending: false })
                 .range(first, first + ORDERS_PER_PAGE - 1);
 
             if (!current) return;
@@ -170,7 +173,7 @@ export default function Profile() {
 
         fetchOrders();
         return () => { current = false; };
-    }, [user?.name, ordersPage]);
+    }, [user?.id, ordersPage]);
 
     const handleLogout = () => {
         sessionStorage.removeItem('loggedInUser');
