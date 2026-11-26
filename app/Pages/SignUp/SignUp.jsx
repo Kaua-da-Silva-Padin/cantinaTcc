@@ -25,6 +25,7 @@ export default function SignUp() {
     const registerUser = async () => {
         const trimmedUsername = username.trim();
         const hashedPassword = await sha256(password.trim());
+
         let error;
 
         if (userType === 'admin') {
@@ -39,12 +40,13 @@ export default function SignUp() {
             }
 
             // Call RPC function passing current admin's ID for DB-side validation
-            const result = await supabase.rpc('register_admin', {
+            const result = await supabase.rpc('register_admin_by_adm', {
                 p_admin_id: currentUser.id,
-                p_new_name: trimmedUsername,
-                p_new_password_hash: hashedPassword
+                p_name: trimmedUsername,
+                p_password_hash: hashedPassword
             });
             error = result.error;
+            error && console.log(error);
         } else {
             // Standard student/user registration
             const hashedRM = rm.trim() ? await sha256(rm.trim()) : null;
