@@ -36,7 +36,7 @@ const ordersNavigationGroups = {
     { text: "Home", link: "/home" },
     { text: "Cantina", link: "/buy" },
     { text: "Administrar", link: "/adm" },
-    { text: "Registrar", link: "/" },
+    { text: "Registrar", link: "/register" },
     { text: "Perfil", link: "/profile" },
   ],
   admin: adminLinks,

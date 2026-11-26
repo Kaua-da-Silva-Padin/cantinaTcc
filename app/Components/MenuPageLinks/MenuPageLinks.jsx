@@ -68,7 +68,7 @@ export default function MenuPageLinks() {
     const adminActions = [
         { icon: <RiSettings3Fill />, name: 'Administrar', link: '/adm' },
     ];
-    const registerAction = { icon: <RiUserAddFill />, name: 'Registrar', link: '/' };
+    const registerAction = { icon: <RiUserAddFill />, name: 'Registrar', link: '/register' };
     const loginAction = { icon: <RiUserFill />, name: 'Login', link: '/login' };
     const profileAction = user
         ? { icon: <Avatar {...stringAvatar(user.name || 'User')} />, name: 'Perfil', link: '/profile' }

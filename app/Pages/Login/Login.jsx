@@ -1,7 +1,7 @@
 import { RiCloseFill, RiDoorOpenFill, RiEyeFill, RiEyeCloseFill, RiLockPasswordFill, RiUserFill, RiCheckFill } from 'react-icons/ri';
 import { TextField, Button, Select, MenuItem } from '@mui/material';
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import Popup from '../../Components/Popup/Popup';
 import supabase from '../../supabaseClient';
 
@@ -493,6 +493,9 @@ export default function Login() {
                                 <RiCloseFill className='me-2'/>
                                 Limpar
                             </Button>
+                        </div>
+                        <div className="text-center mt-3">
+                            <Link to="/register">Criar uma conta</Link>
                         </div>
                     </form>
                 </div>
