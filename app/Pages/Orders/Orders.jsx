@@ -24,6 +24,7 @@ import "./Orders.css";
 const REFRESH_COOLDOWN_MS = 7000;
 const REFRESH_LOCKOUT_MS = 40000;
 const MAX_FAILED_REFRESHES = 5;
+const ORDERS_PAGE_SIZE = 1000;
 
 const adminLinks = [
   { text: "Pedidos", link: "/orders" },
@@ -86,15 +87,25 @@ function OrdersContent() {
   const loggedInUserName = parsedUser?.name ?? parsedUser?.nome ?? loggedInUser ?? "Funcionário";
 
   const fetchOrders = useCallback(async () => {
-    const { data, error } = await supabase
-      .from("sales")
-      .select("*")
-      .order("bought_at", { ascending: true })
-      .order("id", { ascending: true });
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const sales = [];
 
-    if (error) throw error;
+    for (let offset = 0; ; offset += ORDERS_PAGE_SIZE) {
+      const { data, error } = await supabase
+        .from("sales")
+        .select("*")
+        .gte("bought_at", startOfToday.toISOString())
+        .lte("bought_at", now.toISOString())
+        .order("bought_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(offset, offset + ORDERS_PAGE_SIZE - 1);
 
-    const sales = data ?? [];
+      if (error) throw error;
+      sales.push(...(data ?? []));
+      if (!data || data.length < ORDERS_PAGE_SIZE) break;
+    }
+
     const knownOrderIds = knownOrderIdsRef.current;
     if (knownOrderIds === null) {
       setHasNewOrders(false);
