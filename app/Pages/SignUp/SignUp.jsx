@@ -39,7 +39,7 @@ export default function SignUp() {
             }
 
             // Call RPC function passing current admin's ID for DB-side validation
-            const result = await supabase.rpc('register_admin_by_admin', {
+            const result = await supabase.rpc('register_admin', {
                 p_admin_id: currentUser.id,
                 p_new_name: trimmedUsername,
                 p_new_password_hash: hashedPassword
