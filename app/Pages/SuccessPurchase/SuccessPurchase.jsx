@@ -14,7 +14,7 @@ import {
     useMediaQuery
 } from '@mui/material';
 import { FaClock, FaCartShopping } from 'react-icons/fa6';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { sha256, loadLoggedInUser } from '../Login/Login';
 import supabase from '../../supabaseClient';
 
@@ -27,16 +27,19 @@ export default function SuccessPurchase() {
     const [paymentLoading, setPaymentLoading] = useState(false);
     const [paymentError, setPaymentError] = useState('');
     const [paymentSuccess, setPaymentSuccess] = useState('');
+    const [expirationStatus, setExpirationStatus] = useState('idle');
+    const [expirationError, setExpirationError] = useState('');
+    const expirationAttemptRef = useRef(null);
 
     useEffect(() => {
-        if (secondsLeft <= 0) return;
+        if (secondsLeft <= 0 || sale?.progress?.payment !== 'waiting') return;
 
         const timerId = setInterval(() => {
-            setSecondsLeft((prev) => prev - 1);
+            setSecondsLeft((prev) => Math.max(0, prev - 1));
         }, 1000);
 
         return () => clearInterval(timerId);
-    }, [secondsLeft]);
+    }, [sale?.progress?.payment, secondsLeft]);
 
     const mins = Math.floor(secondsLeft / 60);
     const secs = secondsLeft % 60;
@@ -67,6 +70,64 @@ export default function SuccessPurchase() {
     }
 
     const verificationCode = sale?.verification_code ?? '—';
+
+    const cancelExpiredSale = useCallback(async () => {
+        if (
+            !sale?.id
+            || sale.progress?.payment !== 'waiting'
+            || expirationAttemptRef.current === sale.id
+        ) return;
+
+        expirationAttemptRef.current = sale.id;
+        setExpirationStatus('loading');
+        setExpirationError('');
+
+        try {
+            const { data: currentSale, error: lookupError } = await supabase
+                .from('sales')
+                .select('progress, cancellation_msg')
+                .eq('id', sale.id)
+                .maybeSingle();
+
+            if (lookupError) throw lookupError;
+            if (!currentSale) throw new Error('O pedido não foi encontrado.');
+
+            if (currentSale.progress?.payment !== 'waiting') {
+                setSale((previous) => previous?.id === sale.id
+                    ? { ...previous, ...currentSale }
+                    : previous);
+                setExpirationStatus('not-waiting');
+                return;
+            }
+
+            const { error } = await supabase.rpc('cancel_sale', {
+                prd_sale_id: sale.id,
+                prd_cancellation_msg: 'Tempo excedido'
+            });
+
+            if (error) throw error;
+
+            setSale((previous) => previous?.id === sale.id
+                ? {
+                    ...previous,
+                    progress: { ...previous.progress, preparation: 'canceled' },
+                    cancellation_msg: 'Tempo excedido'
+                }
+                : previous);
+            setExpirationStatus('cancelled');
+        } catch (error) {
+            console.error('Erro ao cancelar pedido após expiração:', error);
+            expirationAttemptRef.current = null;
+            setExpirationError(error?.code ?? error?.message ?? 'UNKNOWN');
+            setExpirationStatus('error');
+        }
+    }, [sale]);
+
+    useEffect(() => {
+        if (secondsLeft <= 0 && sale?.progress?.payment === 'waiting') {
+            void cancelExpiredSale();
+        }
+    }, [cancelExpiredSale, sale?.progress?.payment, secondsLeft]);
 
     const updatePayment = async (paymentMethod, verifyPassword = false) => {
         if (paymentLoading) return;
@@ -140,13 +201,34 @@ export default function SuccessPurchase() {
         }
     };
 
+    const paymentTimeExpired = secondsLeft <= 0 && sale?.progress?.payment === 'waiting';
+
     return(
-        secondsLeft <= 0 ? 
+        paymentTimeExpired ?
         <div className="d-flex align-items-center flex-column m-4">
             <h1 className="text-center">
-            Limite de tempo para pagar excedido!
+                Limite de tempo para pagar excedido!
             </h1>
-            <h2>Sua compra foi cancelada!</h2>
+            {expirationStatus === 'cancelled' ? (
+                <>
+                    <h2>Sua compra foi cancelada!</h2>
+                    <p>Motivo: Tempo excedido</p>
+                </>
+            ) : expirationStatus === 'error' ? (
+                <>
+                    <p className="text-danger text-center fw-bold" role="alert">
+                        Não foi possível cancelar o pedido automaticamente. Erro: {expirationError}
+                    </p>
+                    <Button variant="contained" color="error" onClick={cancelExpiredSale}>
+                        Tentar novamente
+                    </Button>
+                </>
+            ) : (
+                <div className="d-flex align-items-center gap-2" role="status" aria-live="polite">
+                    <CircularProgress size={24} />
+                    <span>Cancelando pedido...</span>
+                </div>
+            )}
         </div>
         : cartProducts && cartProducts.length > 0 ? 
         <div className="d-flex align-items-center flex-column m-4">
