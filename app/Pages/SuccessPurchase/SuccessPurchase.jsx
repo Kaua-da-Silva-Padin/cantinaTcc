@@ -273,7 +273,10 @@ export default function SuccessPurchase() {
                 </Button>
                 <Button
                     variant="contained"
-                    color="warning"
+                    sx={{
+                        backgroundColor: '#2589e8',
+                        '&:hover': { backgroundColor: '#1f75c7' }
+                    }}
                     disabled={paymentLoading || ['local', 'paid'].includes(sale?.progress?.payment)}
                     onClick={() => updatePayment('local')}
                 >
